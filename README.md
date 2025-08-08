@@ -498,3 +498,126 @@ We are working on a series of **complete runnable examples** illustrating Tensor
 > This example shows how to optimize a TensorZero function using an arbitrary tool — here, DSPy.
 
 _& many more on the way!_
+
+## TensorZero Justfile and E2E Helpers
+
+This repository includes a `justfile` with helpers for running TensorZero end-to-end (E2E) tests, checking gateway health, and making direct test calls to Llama.
+
+### Prerequisites
+- Rust toolchain (cargo)
+- curl
+- just (command runner)
+- A running TensorZero Gateway (default URL: `http://localhost:3000`)
+- ClickHouse accessible by the gateway
+- Llama API key
+
+Install `just` if needed:
+
+```
+curl -fsSL https://just.systems/install.sh | bash -s -- --to /usr/local/bin
+```
+
+### Environment Variables
+These are required/used by the tasks. API keys are not stored in the `justfile`; set them in your shell or via a `.env` file.
+
+- `TENSORZERO_GATEWAY_URL` (default from justfile): `http://localhost:3000`
+- `TENSORZERO_CLICKHOUSE_URL` (required by gateway): e.g. `http://default:deadbeef@localhost:8123/tensorzero`
+- `LLAMA_API_KEY` (required to call Llama directly and via gateway)
+
+Option A: export in your shell
+
+```
+export TENSORZERO_GATEWAY_URL=http://localhost:3000
+export TENSORZERO_CLICKHOUSE_URL=http://default:deadbeef@localhost:8123/tensorzero
+export LLAMA_API_KEY=sk-...your-key...
+```
+
+Option B: use a `.env` file (example provided as `.env.example`)
+
+```
+set -a
+source .env
+set +a
+```
+
+### Project paths
+The `justfile` assumes the TensorZero repo is at:
+
+- `tensor_root := "$HOME/src/tensorzero"`
+
+Adjust this path in the `justfile` if your clone is elsewhere.
+
+### Common Tasks
+Run tasks with `just <task>`.
+
+- `check-gateway-env`
+  - Prints required gateway-related env vars and current values. Ensures you have `LLAMA_API_KEY` and `TENSORZERO_CLICKHOUSE_URL` set.
+
+- `check-env`
+  - Prints common env var(s) used by multiple tasks, notably `TENSORZERO_GATEWAY_URL`.
+
+- `run-e2e-run`
+  - Runs the E2E test binary in the TensorZero repo with `RUST_LOG=info`.
+  - Equivalent to: `cd $tensor_root && cargo run-e2e`.
+
+- `run-e2e-test`
+  - Runs the E2E test suite focused on Llama provider: `cargo test-e2e providers::llama`.
+
+- `mia-test`
+  - Runs E2E tests against Llama with `--fail-fast` and no retries.
+
+- `bwl-test-ff`
+  - Runs the full E2E test suite with `--fail-fast` and no retries.
+
+- `mia-test-narrow`
+  - Runs a single, narrow E2E test case with `RUST_LOG=debug`:
+    - `providers::llama::test_dynamic_json_mode_inference_request`
+
+- `check-gateway`
+  - Simple health check against the gateway: `GET $TENSORZERO_GATEWAY_URL/status`.
+
+- `raw-llama`
+  - Makes a direct request to Llama's API to confirm your `LLAMA_API_KEY` works.
+  - Expects a file named `llama-post-data.json` in the repo root. An example is provided.
+
+### Example: Direct Llama Request
+A sample payload is provided in `llama-post-data.json`:
+
+```
+{
+  "model": "Llama-4-Maverick-17B-128E-Instruct-FP8",
+  "messages": [
+    { "role": "system", "content": "You are a friendly assistant." },
+    { "role": "user", "content": "Hello, world!" }
+  ]
+}
+```
+
+Run the `raw-llama` task after setting `LLAMA_API_KEY`:
+
+```
+just raw-llama
+```
+
+Or manually with curl:
+
+```
+curl -X POST "https://api.llama.com/v1/chat/completions" \
+  -H "Authorization: Bearer $LLAMA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d @llama-post-data.json
+```
+
+### Troubleshooting
+- If gateway health check fails, ensure:
+  - Gateway is running and reachable at `TENSORZERO_GATEWAY_URL`.
+  - `TENSORZERO_CLICKHOUSE_URL` is correctly set and the gateway can connect.
+- If Llama calls fail:
+  - Verify `LLAMA_API_KEY` is set and valid.
+  - Confirm your network/egress rules allow access to the Llama API endpoint.
+- If `cargo` commands fail under the E2E tasks:
+  - Confirm the TensorZero repo exists at `tensor_root` and builds locally.
+
+### Notes
+- The `justfile` does not store secrets; set them in your shell or use `.env` and `source` it before running tasks.
+- Some tasks use `--fail-fast` and `--retries=0` to keep feedback tight; adjust at your discretion in the `justfile` if you prefer different defaults.
