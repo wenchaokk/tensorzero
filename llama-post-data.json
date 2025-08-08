@@ -1,0 +1,13 @@
+{
+  "model": "Llama-4-Maverick-17B-128E-Instruct-FP8",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are a friendly assistant."
+    },
+    {
+      "role": "user",
+      "content": "Hello, world!"
+    }
+  ]
+}
